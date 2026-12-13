@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="tgRb3wQTqsKb79eoSZt4DTt-ggcg_d4HoLQf0slL_cM" />
-    <meta name="description" content="A connection just between you and your friends.">
+    <meta name="description" content="Expand your world!">
     <title>Chasy P</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -293,6 +293,16 @@
 
         html.is-black #blackout {
             pointer-events: auto;
+        }
+
+        html.is-black,
+        html.is-black body,
+        html.is-black #blackout,
+        html.is-black #blackout *,
+        html.is-black #corner-sensor,
+        html.is-black #orb-anchor:not(.is-interactive),
+        html.is-black #orb-anchor:not(.is-interactive) * {
+            cursor: none !important;
         }
 
         #blackout-veil {
@@ -817,6 +827,11 @@
         html.is-black #orb-dock {
             background: rgba(22, 22, 26, 0.88);
             border-color: rgba(255, 255, 255, 0.22);
+        }
+
+        html.is-black #orb-dock:hover {
+            background: rgba(34, 34, 42, 0.94);
+            border-color: rgba(255, 255, 255, 0.42);
         }
 
         #orb-dock.is-holding {
@@ -1467,6 +1482,7 @@
 
             /* ── DOM References ──────────────────────────────────── */
             const rootEl = document.documentElement;
+            const blackoutEl = document.getElementById("blackout");
             const cornerSensor = document.getElementById("corner-sensor");
             const orbAnchor = document.getElementById("orb-anchor");
             const orbDock = document.getElementById("orb-dock");
@@ -1619,14 +1635,24 @@
                         document.activeElement.blur();
                     }
                     isFocused = false;
+                    isOverOrb = false;
+                    orbAnchor.style.pointerEvents = "none";
+                    orbAnchor.classList.remove("is-interactive");
                     rootEl.classList.add("is-black");
-                    // Gently dissolve the orb after triggering so the viewport becomes pure black.
+                    // Gently dissolve the orb and hide the cursor so the viewport becomes pure black.
                     suppressRevealUntilLeave = true;
                     touchRevealActive = false;
                     recomputeTargetProximity();
                 } else {
                     rootEl.classList.remove("is-black");
                     suppressRevealUntilLeave = false;
+                    if (orbDock.contains(document.activeElement) && document.activeElement !== urlInput) {
+                        document.activeElement.blur();
+                    }
+                    isFocused = false;
+                    if (!isOverSensor && !isOverOrb && !isOverPanel) {
+                        pointerProximity = 0;
+                    }
                     recomputeTargetProximity();
                 }
             }
@@ -1642,6 +1668,9 @@
             let pointerProximity = 0;
             let rafId = null;
             let lastFrameTime = 0;
+            let hoverWatchdogId = null;
+            let lastPointerEventAt = 0;
+            let lastOrbPointerDownAt = 0;
 
             let isOverSensor = false;
             let isOverOrb = false;
@@ -1653,12 +1682,29 @@
             let touchRevealActive = false;
             let touchRevealTimer = null;
 
+            function isFrameElement(el) {
+                return el instanceof Element && (el.tagName === "IFRAME" || el.tagName === "FENCEDFRAME");
+            }
+
+            function clearPointerHover(keepSuppress = false) {
+                isOverSensor = false;
+                isOverOrb = false;
+                isOverPanel = false;
+                pointerProximity = 0;
+                if (!keepSuppress) {
+                    suppressRevealUntilLeave = false;
+                }
+                hideTooltip();
+                recomputeTargetProximity();
+            }
+
             function smoothstep(t) {
                 const c = Math.max(0, Math.min(1, t));
                 return c * c * (3 - 2 * c);
             }
 
             function updatePointerProximity(clientX, clientY) {
+                lastPointerEventAt = performance.now();
                 const center = getOrbCenter();
                 const dist = Math.hypot(clientX - center.x, clientY - center.y);
 
@@ -1666,11 +1712,64 @@
                     suppressRevealUntilLeave = false;
                 }
 
+                if (isOverOrb && !isExpanded && dist > 64) {
+                    isOverOrb = false;
+                }
+
                 const innerRadius = 38;
                 const outerRadius = isBlackout ? 185 : 148;
-                const raw = 1 - (dist - innerRadius) / (outerRadius - innerRadius);
-                pointerProximity = smoothstep(raw);
+                const orbFactor = smoothstep(1 - (dist - innerRadius) / (outerRadius - innerRadius));
+
+                if (isBlackout) {
+                    pointerProximity = orbFactor;
+                } else {
+                    // Taper cleanly to 0 at the 152px quarter-circle sensor boundary over cross-origin iframes.
+                    const cornerDist = Math.hypot(clientX, window.innerHeight - clientY);
+                    const sensorEdgeFactor = smoothstep(1 - (cornerDist - 92) / (150 - 92));
+                    pointerProximity = orbFactor * sensorEdgeFactor;
+                }
                 recomputeTargetProximity();
+            }
+
+            function syncHoverWatchdog() {
+                const shouldWatch =
+                    (currentProximity > 0 || targetProximity > 0) &&
+                    !isExpanded &&
+                    !isPermOpen &&
+                    !isFocused &&
+                    !touchRevealActive;
+
+                if (!shouldWatch) {
+                    if (hoverWatchdogId !== null) {
+                        clearInterval(hoverWatchdogId);
+                        hoverWatchdogId = null;
+                    }
+                    return;
+                }
+
+                if (hoverWatchdogId !== null) return;
+
+                // Failsafe against dropped pointerleave events when entering cross-origin (OOPIF) iframes.
+                hoverWatchdogId = setInterval(() => {
+                    if (isExpanded || isPermOpen || isFocused || touchRevealActive || isHolding) return;
+                    if (performance.now() - lastPointerEventAt < 140) return;
+
+                    if (isBlackout) {
+                        if (!rootEl.matches(":hover")) {
+                            clearPointerHover();
+                        }
+                        return;
+                    }
+
+                    const hoveringControl =
+                        cornerSensor.matches(":hover") ||
+                        orbDock.matches(":hover") ||
+                        permPanel.matches(":hover");
+
+                    if (!hoveringControl) {
+                        clearPointerHover();
+                    }
+                }, 160);
             }
 
             function recomputeTargetProximity() {
@@ -1681,16 +1780,21 @@
                     next = 0;
                 } else if (isOverOrb || isOverPanel || touchRevealActive) {
                     next = 1;
-                } else if (isOverSensor || pointerProximity > 0) {
+                } else if (isOverSensor || (isBlackout && pointerProximity > 0)) {
                     next = pointerProximity;
                 } else {
                     next = 0;
                 }
 
                 targetProximity = next;
-                if (targetProximity > 0.02) {
+                if (suppressRevealUntilLeave) {
+                    isOverOrb = false;
+                    orbAnchor.style.pointerEvents = "none";
+                    orbAnchor.classList.remove("is-interactive");
+                } else if (targetProximity > 0.02) {
                     orbAnchor.style.pointerEvents = "auto";
                 }
+                syncHoverWatchdog();
                 startProximityLoop();
             }
 
@@ -1708,8 +1812,12 @@
                     orbAnchor.style.filter = "none";
                 }
 
+                const interactive = !suppressRevealUntilLeave && (isExpanded || isPermOpen || clamped > 0.6);
+                orbAnchor.classList.toggle("is-interactive", interactive);
+
                 if (clamped <= 0.03 && targetProximity === 0) {
                     orbAnchor.style.pointerEvents = "none";
+                    isOverOrb = false;
                 }
             }
 
@@ -1731,6 +1839,7 @@
                     applyProximityVisual(currentProximity);
                     rafId = null;
                     lastFrameTime = 0;
+                    syncHoverWatchdog();
                     return;
                 }
 
@@ -1771,14 +1880,22 @@
 
             cornerSensor.addEventListener("pointerleave", (event) => {
                 if (event.pointerType === "touch") return;
+                lastPointerEventAt = performance.now();
                 isOverSensor = false;
                 const related = event.relatedTarget;
                 const movingIntoOrb = related instanceof Node && orbAnchor.contains(related);
-                if (!movingIntoOrb && !isOverOrb && !isOverPanel) {
+                const movingIntoPanel = related instanceof Node && permPanel.contains(related);
+                const movingIntoBlackout = isBlackout && related instanceof Node && blackoutEl.contains(related);
+
+                if (!movingIntoOrb && !movingIntoPanel) {
+                    if (movingIntoBlackout) {
+                        updatePointerProximity(event.clientX, event.clientY);
+                        return;
+                    }
                     pointerProximity = 0;
                     const center = getOrbCenter();
                     const dist = Math.hypot(event.clientX - center.x, event.clientY - center.y);
-                    if (dist > 140 || !related) {
+                    if (!isBlackout || isFrameElement(related) || dist > 140) {
                         suppressRevealUntilLeave = false;
                     }
                 }
@@ -1800,23 +1917,43 @@
                 }
             });
 
-            // Global pointermove (active when over blackout curtain, viewer chrome, or empty backdrop)
+            // Global pointermove (tracks full-screen cursor during blackout; clears stale hover outside controls)
             window.addEventListener("pointermove", (event) => {
                 if (event.pointerType === "touch") return;
-                updatePointerProximity(event.clientX, event.clientY);
+                if (isBlackout) {
+                    updatePointerProximity(event.clientX, event.clientY);
+                    return;
+                }
+                const target = event.target;
+                if (
+                    target instanceof Node &&
+                    (target === cornerSensor || orbAnchor.contains(target) || permPanel.contains(target))
+                ) {
+                    return;
+                }
+                if (isOverSensor || isOverOrb || isOverPanel || pointerProximity > 0) {
+                    clearPointerHover();
+                }
             }, { passive: true });
 
-            document.addEventListener("mouseleave", () => {
-                isOverSensor = false;
-                isOverOrb = false;
-                pointerProximity = 0;
-                suppressRevealUntilLeave = false;
-                hideTooltip();
-                recomputeTargetProximity();
+            // Immediately clear hover when the pointer enters any embedded iframe or fencedframe.
+            function handleFrameEnter(event) {
+                if (isFrameElement(event.target)) {
+                    clearPointerHover();
+                }
+            }
+            document.addEventListener("pointerenter", handleFrameEnter, true);
+            document.addEventListener("mouseenter", handleFrameEnter, true);
+
+            document.addEventListener("mouseleave", () => clearPointerHover());
+            rootEl.addEventListener("pointerleave", (event) => {
+                if (event.pointerType === "touch") return;
+                clearPointerHover();
             });
 
             orbDock.addEventListener("pointerenter", (event) => {
                 if (event.pointerType === "touch") return;
+                lastPointerEventAt = performance.now();
                 isOverOrb = true;
                 recomputeTargetProximity();
                 scheduleTooltip();
@@ -1824,15 +1961,24 @@
 
             orbDock.addEventListener("pointerleave", (event) => {
                 if (event.pointerType === "touch") return;
+                lastPointerEventAt = performance.now();
                 isOverOrb = false;
                 hideTooltip();
                 const related = event.relatedTarget;
                 const movingIntoSensor = related === cornerSensor;
-                if (!movingIntoSensor && !isOverSensor && !isOverPanel) {
+                const movingIntoPanel = related instanceof Node && permPanel.contains(related);
+                const movingIntoBlackout = isBlackout && related instanceof Node && blackoutEl.contains(related);
+
+                if (!movingIntoSensor && !movingIntoPanel) {
+                    isOverSensor = false;
+                    if (movingIntoBlackout) {
+                        updatePointerProximity(event.clientX, event.clientY);
+                        return;
+                    }
+                    pointerProximity = 0;
                     const center = getOrbCenter();
                     const dist = Math.hypot(event.clientX - center.x, event.clientY - center.y);
-                    if (dist > 158 || !related) {
-                        pointerProximity = 0;
+                    if (!isBlackout || isFrameElement(related) || dist > 140) {
                         suppressRevealUntilLeave = false;
                     }
                 }
@@ -1841,25 +1987,34 @@
 
             permPanel.addEventListener("pointerenter", (event) => {
                 if (event.pointerType === "touch") return;
+                lastPointerEventAt = performance.now();
                 isOverPanel = true;
                 recomputeTargetProximity();
             });
 
             permPanel.addEventListener("pointerleave", (event) => {
                 if (event.pointerType === "touch") return;
+                lastPointerEventAt = performance.now();
                 isOverPanel = false;
+                const related = event.relatedTarget;
+                const movingIntoSensor = related === cornerSensor;
+                const movingIntoOrb = related instanceof Node && orbAnchor.contains(related);
+                if (!movingIntoSensor && !movingIntoOrb && !isBlackout) {
+                    pointerProximity = 0;
+                }
                 recomputeTargetProximity();
             });
 
             orbDock.addEventListener("focusin", (event) => {
                 const target = event.target;
+                const recentPointer = performance.now() - lastOrbPointerDownAt < 400;
                 let keyboardVisible = false;
                 try {
                     keyboardVisible = Boolean(target && target.matches && target.matches(":focus-visible"));
                 } catch {
                     keyboardVisible = false;
                 }
-                if (target === urlInput || keyboardVisible) {
+                if (target === urlInput || (keyboardVisible && !recentPointer)) {
                     isFocused = true;
                     recomputeTargetProximity();
                 }
@@ -1902,6 +2057,8 @@
                 if (event.pointerType === "mouse" && event.button !== 0) return;
                 if (event.pointerType === "touch") triggerTouchReveal();
 
+                lastOrbPointerDownAt = performance.now();
+                isFocused = false;
                 activePointerId = event.pointerId;
                 pointerDownPos = { x: event.clientX, y: event.clientY };
                 longPressTriggered = false;
@@ -1943,10 +2100,31 @@
                 }
             });
 
-            orbBtn.addEventListener("pointercancel", () => {
+            function syncPointerAfterRelease(event) {
+                if (event.pointerType === "touch") return;
+                const rect = orbDock.getBoundingClientRect();
+                const insideOrb =
+                    event.clientX >= rect.left &&
+                    event.clientX <= rect.right &&
+                    event.clientY >= rect.top &&
+                    event.clientY <= rect.bottom;
+                if (!insideOrb && !orbDock.matches(":hover")) {
+                    isOverOrb = false;
+                    if (!cornerSensor.matches(":hover")) {
+                        isOverSensor = false;
+                        if (!isBlackout) {
+                            pointerProximity = 0;
+                        }
+                    }
+                    recomputeTargetProximity();
+                }
+            }
+
+            orbBtn.addEventListener("pointercancel", (event) => {
                 activePointerId = null;
                 pointerDownPos = null;
                 cancelHold();
+                syncPointerAfterRelease(event);
             });
 
             orbBtn.addEventListener("pointerup", (event) => {
@@ -1958,6 +2136,7 @@
                 activePointerId = null;
                 pointerDownPos = null;
                 cancelHold();
+                syncPointerAfterRelease(event);
 
                 if (longPressTriggered || wasDragged) {
                     longPressTriggered = false;
@@ -2024,9 +2203,10 @@
                 isExpanded = false;
                 orbDock.classList.remove("is-expanded");
                 orbBtn.setAttribute("aria-expanded", "false");
-                if (document.activeElement === urlInput) {
-                    urlInput.blur();
+                if (orbDock.contains(document.activeElement)) {
+                    document.activeElement.blur();
                 }
+                isFocused = false;
                 recomputeTargetProximity();
             }
 
@@ -2489,14 +2669,15 @@
                 }
             });
 
-            // Close popovers when the user clicks inside a cross-origin iframe (which triggers window blur)
+            // Close popovers and clear stale hover when focus moves into a cross-origin iframe or away from the window
             window.addEventListener("blur", () => {
                 setTimeout(() => {
                     const active = document.activeElement;
-                    if (active && (active.tagName === "IFRAME" || active.tagName === "FENCEDFRAME")) {
+                    if (isFrameElement(active)) {
                         if (isExpanded) collapseUrlBar();
                         if (isPermOpen) closePermPanel();
                     }
+                    clearPointerHover(isBlackout && suppressRevealUntilLeave);
                 }, 0);
             });
 
