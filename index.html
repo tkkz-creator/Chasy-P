@@ -1,124 +1,2611 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-site-verification" content="tgRb3wQTqsKb79eoSZt4DTt-ggcg_d4HoLQf0slL_cM" />
+    <meta name="description" content="A connection just between you and your friends.">
     <title>Chasy P</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" sizes="240x240" href="/favicon-light.png" media="(prefers-color-scheme: light)">
     <link rel="icon" type="image/png" sizes="240x240" href="/favicon-dark.png" media="(prefers-color-scheme: dark)">
     <link rel="manifest" href="manifest.json">
     <style>
+        :root {
+            --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
+            --ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+            --ease-spring: cubic-bezier(0.34, 1.28, 0.64, 1);
+            --surface-glass: rgba(16, 17, 21, 0.80);
+            --surface-glass-strong: rgba(14, 15, 19, 0.90);
+            --surface-elevated: rgba(255, 255, 255, 0.06);
+            --surface-hover: rgba(255, 255, 255, 0.11);
+            --border-subtle: rgba(255, 255, 255, 0.12);
+            --border-strong: rgba(255, 255, 255, 0.22);
+            --text-primary: #f4f4f5;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-on: #34d399;
+            --accent-on-bg: rgba(52, 211, 153, 0.92);
+            --orb-size: 46px;
+            --orb-offset: 18px;
+            --orb-x: 41px;
+            --orb-y: calc(100vh - 41px);
+            --iris-scale: 12;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         html, body {
             margin: 0;
             padding: 0;
             width: 100%;
             height: 100%;
             overflow: hidden;
+            background: #09090b;
+            color: var(--text-primary);
+            font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
         }
-        fencedframe, iframe {
+
+        #frame {
+            position: fixed;
+            inset: 0;
             width: 100%;
             height: 100%;
             border: none;
+            display: block;
+            z-index: 1;
+            background: #09090b;
         }
+
+        /* ── Custom URL Viewer Overlay ─────────────────────────── */
+        #viewer-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 4000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(0, 0, 0, 0);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition:
+                opacity 420ms var(--ease-silk),
+                background-color 420ms var(--ease-silk),
+                padding 480ms var(--ease-silk),
+                visibility 0ms linear 420ms;
+        }
+
+        #viewer-overlay.is-open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            background: rgba(0, 0, 0, 0.52);
+            transition:
+                opacity 420ms var(--ease-silk),
+                background-color 420ms var(--ease-silk),
+                padding 480ms var(--ease-silk),
+                visibility 0ms linear 0ms;
+        }
+
+        #viewer-overlay.is-fullscreen {
+            padding: 0;
+        }
+
+        #viewer-window {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 1380px;
+            display: flex;
+            flex-direction: column;
+            border-radius: 18px;
+            overflow: hidden;
+            background: #101115;
+            border: 1px solid var(--border-subtle);
+            box-shadow:
+                0 28px 80px -16px rgba(0, 0, 0, 0.72),
+                0 8px 24px -8px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transform: translate3d(0, 18px, 0) scale(0.955);
+            opacity: 0;
+            transition:
+                transform 520ms var(--ease-silk),
+                opacity 380ms var(--ease-silk),
+                border-radius 480ms var(--ease-silk),
+                max-width 480ms var(--ease-silk),
+                border-color 320ms ease;
+        }
+
+        #viewer-overlay.is-open #viewer-window {
+            transform: translate3d(0, 0, 0) scale(1);
+            opacity: 1;
+        }
+
+        #viewer-overlay.is-fullscreen #viewer-window {
+            max-width: 100%;
+            border-radius: 0;
+            border-color: transparent;
+        }
+
+        .viewer-header {
+            position: relative;
+            height: 44px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 0 10px 0 14px;
+            background: var(--surface-glass-strong);
+            border-bottom: 1px solid var(--border-subtle);
+            user-select: none;
+        }
+
+        .viewer-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            background: var(--accent-on);
+            box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+            flex-shrink: 0;
+            transition: background-color 240ms ease, box-shadow 240ms ease;
+        }
+
+        .viewer-dot.is-loading {
+            background: #fbbf24;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
+            animation: pulse-dot 1.1s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.82); }
+        }
+
+        .viewer-url-btn {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: rgba(255, 255, 255, 0.045);
+            color: var(--text-secondary);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+        }
+
+        .viewer-url-btn:hover {
+            background: rgba(255, 255, 255, 0.085);
+            border-color: var(--border-subtle);
+            color: var(--text-primary);
+        }
+
+        .viewer-url-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .viewer-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .icon-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background-color 180ms ease, color 180ms ease, transform 180ms var(--ease-silk);
+        }
+
+        .icon-btn:hover {
+            background: var(--surface-hover);
+            color: var(--text-primary);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.92);
+        }
+
+        .icon-btn.is-danger:hover {
+            background: rgba(244, 63, 94, 0.18);
+            color: #fda4af;
+        }
+
+        .viewer-progress {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -1px;
+            height: 2px;
+            overflow: hidden;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 260ms ease;
+        }
+
+        .viewer-progress.is-loading {
+            opacity: 1;
+        }
+
+        .viewer-progress::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            width: 38%;
+            background: linear-gradient(90deg, transparent, rgba(244, 244, 245, 0.85), transparent);
+            animation: progress-slide 1.25s var(--ease-fluid) infinite;
+        }
+
+        @keyframes progress-slide {
+            0% { transform: translateX(-110%); }
+            100% { transform: translateX(300%); }
+        }
+
+        .viewer-body {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            background: #ffffff;
+        }
+
+        #viewer-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: block;
+            background: #ffffff;
+        }
+
+        /* ── Liquid Blackout Curtain ───────────────────────────── */
         #blackout {
             position: fixed;
             inset: 0;
-            z-index: 2147483647;
+            z-index: 8000;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        html.is-black #blackout {
+            pointer-events: auto;
+        }
+
+        #blackout-veil {
+            position: absolute;
+            inset: 0;
             background: #000;
             opacity: 0;
-            pointer-events: none;
-            transition: opacity 100ms ease;
+            transition: opacity 380ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
         }
-        html.is-black #blackout {
+
+        html.is-black #blackout-veil {
             opacity: 1;
+            transition: opacity 560ms var(--ease-silk) 220ms;
+        }
+
+        #blackout-iris {
+            position: absolute;
+            left: var(--orb-x);
+            top: var(--orb-y);
+            width: 512px;
+            height: 512px;
+            border-radius: 50%;
+            background: radial-gradient(
+                circle,
+                #000000 0%,
+                #000000 66%,
+                rgba(0, 0, 0, 0.94) 77%,
+                rgba(0, 0, 0, 0.52) 88%,
+                rgba(0, 0, 0, 0) 100%
+            );
+            transform: translate3d(-50%, -50%, 0) scale(0);
+            will-change: transform;
+            transition: transform 680ms var(--ease-fluid);
+        }
+
+        html.is-black #blackout-iris {
+            transform: translate3d(-50%, -50%, 0) scale(var(--iris-scale));
+            transition: transform 840ms var(--ease-silk);
+        }
+
+        /* ── Bottom-Left Proximity Sensor ──────────────────────── */
+        #corner-sensor {
+            position: fixed;
+            left: 0;
+            bottom: 0;
+            width: 152px;
+            height: 152px;
+            border-top-right-radius: 152px;
+            z-index: 9000;
+            background: transparent;
             pointer-events: auto;
+            touch-action: manipulation;
+        }
+
+        /* ── Permissions Popover Panel ─────────────────────────── */
+        #perm-panel {
+            position: fixed;
+            left: var(--orb-offset);
+            bottom: calc(var(--orb-offset) + var(--orb-size) + 12px);
+            z-index: 9500;
+            width: min(384px, calc(100vw - 36px));
+            max-height: min(560px, calc(100vh - 104px));
+            display: flex;
+            flex-direction: column;
+            border-radius: 20px;
+            background: var(--surface-glass-strong);
+            backdrop-filter: blur(24px) saturate(165%);
+            -webkit-backdrop-filter: blur(24px) saturate(165%);
+            border: 1px solid var(--border-subtle);
+            box-shadow:
+                0 24px 60px -12px rgba(0, 0, 0, 0.65),
+                0 4px 16px rgba(0, 0, 0, 0.35),
+                inset 0 1px 0 rgba(255, 255, 255, 0.10);
+            transform-origin: bottom left;
+            transform: translate3d(0, 14px, 0) scale(0.93);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition:
+                transform 440ms var(--ease-silk),
+                opacity 300ms var(--ease-silk),
+                visibility 0ms linear 440ms;
+        }
+
+        #perm-panel.is-open {
+            transform: translate3d(0, 0, 0) scale(1);
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transition:
+                transform 440ms var(--ease-silk),
+                opacity 300ms var(--ease-silk),
+                visibility 0ms linear 0ms;
+        }
+
+        .perm-header {
+            padding: 15px 16px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+        }
+
+        .perm-title-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .perm-title {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .unsaved-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            background: #fbbf24;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: opacity 200ms ease, transform 240ms var(--ease-spring);
+        }
+
+        .unsaved-dot.is-visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .perm-subtitle {
+            margin: 2px 0 0;
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        .segmented {
+            position: relative;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            padding: 3px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.055);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .segmented-thumb {
+            position: absolute;
+            top: 3px;
+            bottom: 3px;
+            left: 3px;
+            width: calc(50% - 3px);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.13);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: transform 340ms var(--ease-silk);
+            pointer-events: none;
+        }
+
+        .segmented[data-index="1"] .segmented-thumb {
+            transform: translateX(100%);
+        }
+
+        .segmented button {
+            position: relative;
+            z-index: 1;
+            height: 28px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 500;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: color 200ms ease;
+        }
+
+        .segmented button[aria-selected="true"] {
+            color: var(--text-primary);
+        }
+
+        .live-pip {
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            background: var(--accent-on);
+            display: none;
+        }
+
+        .live-pip.is-active {
+            display: inline-block;
+        }
+
+        .perm-subtabs {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 16px 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            flex-shrink: 0;
+        }
+
+        .subtab-group {
+            display: flex;
+            gap: 4px;
+        }
+
+        .subtab-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 500;
+            padding: 5px 10px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: background-color 180ms ease, color 180ms ease;
+        }
+
+        .subtab-btn:hover {
+            color: var(--text-secondary);
+        }
+
+        .subtab-btn.is-active {
+            background: rgba(255, 255, 255, 0.09);
+            color: var(--text-primary);
+        }
+
+        .bulk-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .link-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 500;
+            padding: 2px 4px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: color 160ms ease;
+        }
+
+        .link-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .perm-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 8px 10px;
+            overscroll-behavior: contain;
+        }
+
+        .perm-body::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .perm-body::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .perm-body::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 9999px;
+        }
+
+        .perm-body::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.24);
+        }
+
+        .perm-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 9px 10px;
+            border-radius: 11px;
+            transition: background-color 180ms ease, opacity 220ms ease;
+        }
+
+        .perm-row:hover {
+            background: rgba(255, 255, 255, 0.045);
+        }
+
+        .perm-row.is-disabled {
+            opacity: 0.42;
+            pointer-events: none;
+        }
+
+        .perm-row.is-master {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-bottom: 8px;
+        }
+
+        .perm-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .perm-label-line {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .perm-label {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .perm-token {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 10px;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.06);
+            padding: 1px 5px;
+            border-radius: 4px;
+        }
+
+        .perm-desc {
+            margin-top: 2px;
+            font-size: 11px;
+            line-height: 1.35;
+            color: var(--text-muted);
+        }
+
+        .perm-notice {
+            margin: 4px 4px 10px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 11px;
+            line-height: 1.4;
+            color: #fde68a;
+            background: rgba(245, 158, 11, 0.10);
+            border: 1px solid rgba(245, 158, 11, 0.22);
+        }
+
+        .perm-notice.is-info {
+            color: #cbd5e1;
+            background: rgba(148, 163, 184, 0.10);
+            border-color: rgba(148, 163, 184, 0.22);
+        }
+
+        /* iOS-style tactile switch */
+        .switch {
+            position: relative;
+            width: 36px;
+            height: 21px;
+            flex-shrink: 0;
+            border-radius: 9999px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.12);
+            cursor: pointer;
+            padding: 0;
+            transition: background-color 260ms var(--ease-silk), border-color 260ms var(--ease-silk);
+        }
+
+        .switch::after {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 15px;
+            height: 15px;
+            border-radius: 9999px;
+            background: #f4f4f5;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+            transition: transform 300ms var(--ease-spring), background-color 220ms ease;
+        }
+
+        .switch[aria-checked="true"] {
+            background: var(--accent-on-bg);
+            border-color: rgba(52, 211, 153, 0.95);
+        }
+
+        .switch[aria-checked="true"]::after {
+            transform: translateX(15px);
+            background: #06281e;
+        }
+
+        .switch:focus-visible {
+            outline: 2px solid rgba(255, 255, 255, 0.55);
+            outline-offset: 2px;
+        }
+
+        .perm-footer {
+            padding: 11px 14px 13px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .perm-hint {
+            font-size: 10.5px;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .perm-footer-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn {
+            height: 33px;
+            padding: 0 12px;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition:
+                background-color 180ms ease,
+                border-color 180ms ease,
+                color 180ms ease,
+                transform 180ms var(--ease-silk),
+                opacity 180ms ease;
+        }
+
+        .btn:active {
+            transform: scale(0.96);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--text-secondary);
+            border-color: rgba(255, 255, 255, 0.10);
+        }
+
+        .btn-ghost:hover {
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text-primary);
+        }
+
+        .btn-secondary {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.09);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-primary {
+            flex: 1.3;
+            background: #f4f4f5;
+            color: #09090b;
+            font-weight: 600;
+        }
+
+        .btn-primary:hover {
+            background: #ffffff;
+        }
+
+        /* ── Floating Bottom-Left Orb Dock ─────────────────────── */
+        #orb-anchor {
+            position: fixed;
+            left: var(--orb-offset);
+            bottom: var(--orb-offset);
+            z-index: 10000;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate3d(0, 10px, 0) scale(0.72);
+            transform-origin: left bottom;
+            will-change: transform, opacity;
+        }
+
+        #orb-dock {
+            position: relative;
+            width: var(--orb-size);
+            height: var(--orb-size);
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            background: var(--surface-glass);
+            backdrop-filter: blur(20px) saturate(165%);
+            -webkit-backdrop-filter: blur(20px) saturate(165%);
+            border: 1px solid var(--border-subtle);
+            box-shadow:
+                0 12px 32px -8px rgba(0, 0, 0, 0.55),
+                0 2px 8px rgba(0, 0, 0, 0.32),
+                inset 0 1px 0 rgba(255, 255, 255, 0.13);
+            transition:
+                width 540ms var(--ease-silk),
+                background-color 260ms ease,
+                border-color 260ms ease,
+                box-shadow 260ms ease,
+                transform 260ms var(--ease-silk);
+        }
+
+        #orb-dock:hover {
+            border-color: var(--border-strong);
+            background: rgba(22, 23, 29, 0.88);
+        }
+
+        html.is-black #orb-dock {
+            background: rgba(22, 22, 26, 0.88);
+            border-color: rgba(255, 255, 255, 0.22);
+        }
+
+        #orb-dock.is-holding {
+            transform: scale(0.94);
+        }
+
+        #orb-dock.is-expanded {
+            width: min(360px, calc(100vw - 36px));
+            background: rgba(16, 17, 22, 0.92);
+            border-color: var(--border-strong);
+            box-shadow:
+                0 18px 46px -10px rgba(0, 0, 0, 0.68),
+                0 4px 14px rgba(0, 0, 0, 0.38),
+                inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        #orb-dock.is-shaking {
+            animation: dock-shake 360ms var(--ease-silk);
+        }
+
+        @keyframes dock-shake {
+            0%, 100% { transform: translateX(0); }
+            22% { transform: translateX(-6px); }
+            48% { transform: translateX(5px); }
+            72% { transform: translateX(-3px); }
+        }
+
+        #orb-btn {
+            position: relative;
+            width: calc(var(--orb-size) - 2px);
+            height: calc(var(--orb-size) - 2px);
+            flex-shrink: 0;
+            border: none;
+            border-radius: 9999px;
+            background: transparent;
+            color: var(--text-primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: manipulation;
+        }
+
+        #orb-btn:focus-visible {
+            outline: 2px solid rgba(255, 255, 255, 0.65);
+            outline-offset: -3px;
+        }
+
+        .orb-ring {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg);
+            pointer-events: none;
+        }
+
+        .orb-ring circle {
+            fill: none;
+            stroke: rgba(244, 244, 245, 0.92);
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-dasharray: 125.66;
+            stroke-dashoffset: 125.66;
+            opacity: 0;
+            transition: stroke-dashoffset 180ms ease, opacity 160ms ease;
+        }
+
+        #orb-dock.is-holding .orb-ring circle {
+            stroke-dashoffset: 0;
+            opacity: 1;
+            transition: stroke-dashoffset 460ms linear, opacity 80ms ease;
+        }
+
+        .orb-icon {
+            position: absolute;
+            width: 19px;
+            height: 19px;
+            transition: opacity 280ms var(--ease-silk), transform 360ms var(--ease-silk);
+        }
+
+        .orb-icon-moon {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+        }
+
+        .orb-icon-sun,
+        .orb-icon-globe {
+            opacity: 0;
+            transform: scale(0.65) rotate(-35deg);
+        }
+
+        html.is-black #orb-dock:not(.is-expanded) .orb-icon-moon {
+            opacity: 0;
+            transform: scale(0.65) rotate(35deg);
+        }
+
+        html.is-black #orb-dock:not(.is-expanded) .orb-icon-sun {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+        }
+
+        #orb-dock.is-expanded .orb-icon-moon,
+        #orb-dock.is-expanded .orb-icon-sun {
+            opacity: 0;
+            transform: scale(0.65) rotate(35deg);
+        }
+
+        #orb-dock.is-expanded .orb-icon-globe {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+        }
+
+        /* ── Expanding URL Form ────────────────────────────────── */
+        #url-form {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding-right: 7px;
+            opacity: 0;
+            transform: translateX(-10px);
+            pointer-events: none;
+            transition: opacity 220ms ease, transform 360ms var(--ease-silk);
+        }
+
+        #orb-dock.is-expanded #url-form {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+            transition: opacity 320ms ease 110ms, transform 460ms var(--ease-silk) 70ms;
+        }
+
+        #url-input {
+            flex: 1;
+            min-width: 0;
+            height: 32px;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 13px;
+            font-family: inherit;
+            padding: 0 4px 0 0;
+        }
+
+        #url-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .pill-btn {
+            width: 30px;
+            height: 30px;
+            flex-shrink: 0;
+            border: none;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 180ms ease, color 180ms ease, transform 180ms var(--ease-silk);
+        }
+
+        .pill-btn:active {
+            transform: scale(0.90);
+        }
+
+        .pill-btn-go {
+            background: #f4f4f5;
+            color: #09090b;
+        }
+
+        .pill-btn-go:hover {
+            background: #ffffff;
+        }
+
+        .pill-btn-close {
+            width: 26px;
+            height: 26px;
+            background: transparent;
+            color: var(--text-muted);
+        }
+
+        .pill-btn-close:hover {
+            background: rgba(255, 255, 255, 0.10);
+            color: var(--text-primary);
+        }
+
+        /* ── Subtle Tooltip & Error / Toast ────────────────────── */
+        .floating-chip {
+            position: fixed;
+            left: var(--orb-offset);
+            bottom: calc(var(--orb-offset) + var(--orb-size) + 10px);
+            z-index: 10001;
+            max-width: calc(100vw - 36px);
+            padding: 6px 11px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.005em;
+            color: var(--text-secondary);
+            background: rgba(14, 15, 19, 0.88);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0;
+            transform: translate3d(0, 6px, 0);
+            pointer-events: none;
+            transition: opacity 260ms var(--ease-silk), transform 340ms var(--ease-silk);
+        }
+
+        .floating-chip.is-visible {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+        }
+
+        .floating-chip.is-error {
+            color: #fecdd3;
+            border-color: rgba(244, 63, 94, 0.38);
+            background: rgba(42, 12, 20, 0.92);
+        }
+
+        .floating-chip.is-success {
+            color: #d1fae5;
+            border-color: rgba(52, 211, 153, 0.35);
+            background: rgba(8, 34, 26, 0.92);
+        }
+
+        .floating-chip.is-beside-orb {
+            left: calc(var(--orb-offset) + var(--orb-size) + 12px);
+            bottom: calc(var(--orb-offset) + 7px);
+            max-width: calc(100vw - var(--orb-offset) * 2 - var(--orb-size) - 12px);
+        }
+
+        @media (max-width: 520px) {
+            #viewer-overlay {
+                padding: 10px;
+            }
+            #viewer-window {
+                border-radius: 14px;
+            }
+            .floating-chip {
+                font-size: 10.5px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 120ms !important;
+            }
         }
     </style>
 </head>
 <body>
-
+    <!-- Main embedded frame -->
     <fencedframe id="frame" title="Chasy P" allow="clipboard-read; clipboard-write"></fencedframe>
-    <div id="blackout" aria-hidden="true"></div>
+
+    <!-- Custom URL Viewer Overlay -->
+    <div id="viewer-overlay" role="dialog" aria-modal="false" aria-label="Embedded website viewer" aria-hidden="true">
+        <div id="viewer-window">
+            <div class="viewer-header">
+                <span id="viewer-dot" class="viewer-dot" aria-hidden="true"></span>
+                <button type="button" id="viewer-url-btn" class="viewer-url-btn" title="Edit URL" aria-label="Edit current URL">
+                    <span id="viewer-url-text" class="viewer-url-text">about:blank</span>
+                </button>
+                <div class="viewer-actions">
+                    <button type="button" id="viewer-reload" class="icon-btn" title="Reload page" aria-label="Reload page">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                            <path d="M21 3v6h-6"/>
+                        </svg>
+                    </button>
+                    <button type="button" id="viewer-perms" class="icon-btn" title="Frame permissions" aria-label="Frame permissions">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                    </button>
+                    <a id="viewer-external" class="icon-btn" href="about:blank" target="_blank" rel="noopener noreferrer" title="Open in new tab" aria-label="Open in new tab">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M15 3h6v6"/>
+                            <path d="M10 14 21 3"/>
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                        </svg>
+                    </a>
+                    <button type="button" id="viewer-expand" class="icon-btn" title="Expand to fullscreen" aria-label="Expand to fullscreen">
+                        <svg id="icon-expand" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M15 3h6v6"/>
+                            <path d="M9 21H3v-6"/>
+                            <path d="M21 3l-7 7"/>
+                            <path d="M3 21l7-7"/>
+                        </svg>
+                        <svg id="icon-collapse" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none">
+                            <path d="M4 14h6v6"/>
+                            <path d="M20 10h-6V4"/>
+                            <path d="M14 10l7-7"/>
+                            <path d="M3 21l7-7"/>
+                        </svg>
+                    </button>
+                    <button type="button" id="viewer-close" class="icon-btn is-danger" title="Close viewer" aria-label="Close viewer">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="viewer-progress" class="viewer-progress" aria-hidden="true"></div>
+            </div>
+            <div class="viewer-body">
+                <iframe id="viewer-frame" title="Embedded website" src="about:blank"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- Smooth Blackout Curtain -->
+    <div id="blackout" aria-hidden="true">
+        <div id="blackout-veil"></div>
+        <div id="blackout-iris"></div>
+    </div>
+
+    <!-- Invisible Corner Proximity Sensor (captures cursor approach over cross-origin iframes) -->
+    <div id="corner-sensor" aria-hidden="true"></div>
+
+    <!-- Iframe Permissions Manager Panel -->
+    <section id="perm-panel" role="dialog" aria-label="Frame permissions" aria-hidden="true">
+        <div class="perm-header">
+            <div class="perm-title-row">
+                <div>
+                    <h2 class="perm-title">
+                        Frame Permissions
+                        <span id="unsaved-dot" class="unsaved-dot" title="Unsaved changes"></span>
+                    </h2>
+                    <p class="perm-subtitle">Configure allow policy and sandbox flags</p>
+                </div>
+                <button type="button" id="perm-close" class="icon-btn" title="Close panel" aria-label="Close permissions panel">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18"/>
+                        <path d="m6 6 12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div id="target-segmented" class="segmented" role="tablist" aria-label="Target frame" data-index="0">
+                <div class="segmented-thumb" aria-hidden="true"></div>
+                <button type="button" role="tab" id="tab-main" data-target="main" aria-selected="true">Main Frame</button>
+                <button type="button" role="tab" id="tab-overlay" data-target="overlay" aria-selected="false">
+                    Overlay Frame
+                    <span id="overlay-live-pip" class="live-pip" title="Currently open"></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="perm-subtabs">
+            <div class="subtab-group" role="tablist" aria-label="Permission category">
+                <button type="button" class="subtab-btn is-active" data-subtab="allow" role="tab" aria-selected="true">Permissions</button>
+                <button type="button" class="subtab-btn" data-subtab="sandbox" role="tab" aria-selected="false">Sandbox</button>
+            </div>
+            <div class="bulk-actions" id="bulk-actions">
+                <button type="button" class="link-btn" id="btn-allow-all">Allow all</button>
+                <button type="button" class="link-btn" id="btn-clear-all">Clear all</button>
+            </div>
+        </div>
+
+        <div id="perm-body" class="perm-body"></div>
+
+        <div class="perm-footer">
+            <div class="perm-hint">Changes take full effect after reloading the target frame.</div>
+            <div class="perm-footer-actions">
+                <button type="button" id="perm-reset" class="btn btn-ghost">Reset</button>
+                <button type="button" id="perm-apply" class="btn btn-secondary">Apply</button>
+                <button type="button" id="perm-apply-reload" class="btn btn-primary">Apply &amp; Reload</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Subtle Floating Tooltip / Status Toast -->
+    <div id="orb-tooltip" class="floating-chip" role="status" aria-live="polite">
+        Click: Blackout · Hold: Open URL · Double-click: Permissions
+    </div>
+    <div id="orb-toast" class="floating-chip" role="status" aria-live="polite"></div>
+
+    <!-- Bottom-Left Floating Orb Dock -->
+    <div id="orb-anchor">
+        <div id="orb-dock">
+            <button
+                type="button"
+                id="orb-btn"
+                aria-label="Quick control: click to toggle blackout, hold to open URL bar, double-click to edit frame permissions"
+                aria-expanded="false"
+            >
+                <svg class="orb-ring" viewBox="0 0 44 44" aria-hidden="true">
+                    <circle cx="22" cy="22" r="20"></circle>
+                </svg>
+                <!-- Moon / Blackout icon -->
+                <svg class="orb-icon orb-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+                <!-- Sun / Restore icon (shown while blacked out) -->
+                <svg class="orb-icon orb-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4"/>
+                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <!-- Globe icon (shown while URL bar is expanded) -->
+                <svg class="orb-icon orb-icon-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M2 12h20"/>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                </svg>
+            </button>
+
+            <form id="url-form" novalidate autocomplete="off">
+                <input
+                    id="url-input"
+                    type="text"
+                    inputmode="url"
+                    spellcheck="false"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    placeholder="Enter URL (e.g. example.com)"
+                    aria-label="Website URL to open"
+                >
+                <button type="submit" class="pill-btn pill-btn-go" title="Open URL" aria-label="Open URL">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14"/>
+                        <path d="m12 5 7 7-7 7"/>
+                    </svg>
+                </button>
+                <button type="button" id="url-close" class="pill-btn pill-btn-close" title="Collapse" aria-label="Collapse URL bar">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18"/>
+                        <path d="m6 6 12 12"/>
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </div>
 
     <script>
-        const h = "h";
-        const t = "t";
-        const t2 = "t";
-        const p = "p";
-        const s = "s";
-        const colon = ":";
-        const slash = "/";
-        const slash2 = "/";
+        (() => {
+            "use strict";
 
-        const e = "x";
-        const x = ".";
-        const a = "g";
-        const m = "d";
-        const p2 = "/";
-        const l = "C";
-        const e2 = "h";
-        const dot = "a";
-        const c = "s";
-        const o = "y";
-        const m2 = "_";
-        const add = "P";
-        const cc = "_";
+            /* ── Original Target URL Construction ────────────────── */
+            const h = "h";
+            const t = "t";
+            const t2 = "t";
+            const p = "p";
+            const s = "s";
+            const colon = ":";
+            const slash = "/";
+            const slash2 = "/";
+            const e = "x";
+            const x = ".";
+            const a = "g";
+            const m = "d";
+            const p2 = "/";
+            const l = "C";
+            const e2 = "h";
+            const dot = "a";
+            const c = "s";
+            const o = "y";
+            const m2 = "_";
+            const add = "P";
+            const cc = "_";
+            const MAIN_URL =
+                h + t + t2 + p + s + colon + slash + slash2 +
+                e + x + a + m + p2 + l + e2 +
+                dot +
+                c + o + m2 + add + cc;
 
-        const url =
-            h + t + t2 + p + s + colon + slash + slash2 +
-            e + x + a + m + p2 + l + e2 +
-            dot +
-            c + o + m2 + add + cc;
+            const DEFAULT_TITLE = "Chasy P";
+            const TRUSTED_TITLE_ORIGIN = "https://chasy-p-content.pages.dev";
+            const STORAGE_KEY = "chasy_p_frame_permissions_v1";
 
-        const blackout = () => {
-            document.documentElement.classList.add("is-black");
-        };
+            /* ── Permission Catalogs ─────────────────────────────── */
+            const ALLOW_PERMISSIONS = [
+                { key: "clipboard-read", label: "Clipboard Read", desc: "Read text and data from the clipboard." },
+                { key: "clipboard-write", label: "Clipboard Write", desc: "Copy text and data to the clipboard." },
+                { key: "fullscreen", label: "Fullscreen", desc: "Allow entering fullscreen display mode." },
+                { key: "autoplay", label: "Autoplay", desc: "Play audio and video automatically." },
+                { key: "camera", label: "Camera", desc: "Access connected video input devices." },
+                { key: "microphone", label: "Microphone", desc: "Access connected audio input devices." },
+                { key: "geolocation", label: "Geolocation", desc: "Request the user's geographic location." },
+                { key: "display-capture", label: "Screen Capture", desc: "Capture screen, window, or tab contents." },
+                { key: "picture-in-picture", label: "Picture-in-Picture", desc: "Pop video out into a floating window." },
+                { key: "encrypted-media", label: "Encrypted Media", desc: "Play DRM-protected audio and video streams." },
+                { key: "gamepad", label: "Gamepad", desc: "Read input from connected game controllers." },
+                { key: "midi", label: "MIDI Devices", desc: "Connect to MIDI musical instruments." },
+                { key: "screen-wake-lock", label: "Wake Lock", desc: "Prevent the screen from dimming or locking." },
+                { key: "accelerometer", label: "Accelerometer", desc: "Read device motion acceleration sensors." },
+                { key: "gyroscope", label: "Gyroscope", desc: "Read device angular rotation sensors." },
+                { key: "payment", label: "Payment", desc: "Invoke the browser Payment Request API." },
+                { key: "usb", label: "USB Devices", desc: "Communicate with paired USB hardware." }
+            ];
 
-        window.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") {
-                event.preventDefault();
-                blackout();
+            const SANDBOX_FLAGS = [
+                { key: "allow-scripts", label: "Allow Scripts", desc: "Execute JavaScript inside the frame." },
+                { key: "allow-same-origin", label: "Same Origin", desc: "Preserve the document's real origin." },
+                { key: "allow-forms", label: "Allow Forms", desc: "Permit submitting HTML forms." },
+                { key: "allow-popups", label: "Allow Popups", desc: "Allow opening new windows or tabs." },
+                { key: "allow-popups-to-escape-sandbox", label: "Unsandboxed Popups", desc: "Let opened popups drop sandbox rules." },
+                { key: "allow-modals", label: "Allow Modals", desc: "Permit alert, confirm, and prompt dialogs." },
+                { key: "allow-downloads", label: "Allow Downloads", desc: "Permit triggering file downloads." },
+                { key: "allow-pointer-lock", label: "Pointer Lock", desc: "Lock the pointer for games or interactive apps." },
+                { key: "allow-top-navigation-by-user-activation", label: "Top Navigation", desc: "Navigate top window on explicit user gesture." },
+                { key: "allow-presentation", label: "Presentation", desc: "Start browser presentation sessions." }
+            ];
+
+            function createDefaultConfig(target) {
+                const allow = {};
+                for (const item of ALLOW_PERMISSIONS) allow[item.key] = false;
+                allow["clipboard-read"] = true;
+                allow["clipboard-write"] = true;
+                if (target === "overlay") {
+                    allow["fullscreen"] = true;
+                    allow["autoplay"] = true;
+                    allow["picture-in-picture"] = true;
+                }
+
+                const sandbox = {};
+                for (const item of SANDBOX_FLAGS) sandbox[item.key] = false;
+                sandbox["allow-scripts"] = true;
+                sandbox["allow-same-origin"] = true;
+                sandbox["allow-forms"] = true;
+                sandbox["allow-popups"] = true;
+                sandbox["allow-modals"] = true;
+                sandbox["allow-downloads"] = true;
+
+                return {
+                    allow,
+                    sandboxEnabled: false,
+                    sandbox
+                };
             }
-        }, true);
 
-        (function loadFrame() {
-            const frame = document.getElementById("frame");
+            function cloneConfig(cfg) {
+                return {
+                    allow: { ...cfg.allow },
+                    sandboxEnabled: Boolean(cfg.sandboxEnabled),
+                    sandbox: { ...cfg.sandbox }
+                };
+            }
 
-            if (window.FencedFrameConfig) {
+            function sanitizeLoadedConfig(raw, target) {
+                const base = createDefaultConfig(target);
+                if (!raw || typeof raw !== "object") return base;
+                if (raw.allow && typeof raw.allow === "object") {
+                    for (const item of ALLOW_PERMISSIONS) {
+                        if (typeof raw.allow[item.key] === "boolean") {
+                            base.allow[item.key] = raw.allow[item.key];
+                        }
+                    }
+                }
+                if (typeof raw.sandboxEnabled === "boolean") {
+                    base.sandboxEnabled = raw.sandboxEnabled;
+                }
+                if (raw.sandbox && typeof raw.sandbox === "object") {
+                    for (const item of SANDBOX_FLAGS) {
+                        if (typeof raw.sandbox[item.key] === "boolean") {
+                            base.sandbox[item.key] = raw.sandbox[item.key];
+                        }
+                    }
+                }
+                return base;
+            }
+
+            function loadStoredPermissions() {
+                const defaults = {
+                    main: createDefaultConfig("main"),
+                    overlay: createDefaultConfig("overlay")
+                };
                 try {
-                    frame.config = new FencedFrameConfig(url);
-                    return;
-                } catch (err) {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return defaults;
+                    const parsed = JSON.parse(raw);
+                    return {
+                        main: sanitizeLoadedConfig(parsed?.main, "main"),
+                        overlay: sanitizeLoadedConfig(parsed?.overlay, "overlay")
+                    };
+                } catch {
+                    return defaults;
                 }
             }
 
-            const fallback = document.createElement("iframe");
-            fallback.src = url;
-            fallback.title = "Chasy P";
-            fallback.setAttribute("allow", "clipboard-read; clipboard-write");
-            fallback.addEventListener("load", () => {
+            function saveStoredPermissions(state) {
                 try {
-                    fallback.contentDocument.addEventListener("keydown", (event) => {
-                        if (event.key === "Escape") {
-                            event.preventDefault();
-                            blackout();
-                        }
-                    }, true);
-                } catch (err) {
-                    // Cross-origin frames cannot be inspected by this page.
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                } catch {
+                    // Ignore storage errors in restricted browsing contexts.
+                }
+            }
+
+            const savedPermissions = loadStoredPermissions();
+            const draftPermissions = {
+                main: cloneConfig(savedPermissions.main),
+                overlay: cloneConfig(savedPermissions.overlay)
+            };
+
+            function configsEqual(a, b) {
+                if (a.sandboxEnabled !== b.sandboxEnabled) return false;
+                for (const item of ALLOW_PERMISSIONS) {
+                    if (Boolean(a.allow[item.key]) !== Boolean(b.allow[item.key])) return false;
+                }
+                for (const item of SANDBOX_FLAGS) {
+                    if (Boolean(a.sandbox[item.key]) !== Boolean(b.sandbox[item.key])) return false;
+                }
+                return true;
+            }
+
+            function applyPermissionsToElement(el, cfg) {
+                if (!el) return;
+                const allowTokens = ALLOW_PERMISSIONS
+                    .filter((item) => cfg.allow[item.key])
+                    .map((item) => item.key);
+
+                if (allowTokens.length > 0) {
+                    el.setAttribute("allow", allowTokens.join("; "));
+                } else {
+                    el.removeAttribute("allow");
+                }
+
+                if (el.tagName === "IFRAME") {
+                    if (cfg.allow.fullscreen) {
+                        el.setAttribute("allowfullscreen", "");
+                    } else {
+                        el.removeAttribute("allowfullscreen");
+                    }
+
+                    if (cfg.sandboxEnabled) {
+                        const sandboxTokens = SANDBOX_FLAGS
+                            .filter((item) => cfg.sandbox[item.key])
+                            .map((item) => item.key);
+                        el.setAttribute("sandbox", sandboxTokens.join(" "));
+                    } else {
+                        el.removeAttribute("sandbox");
+                    }
+                }
+            }
+
+            /* ── DOM References ──────────────────────────────────── */
+            const rootEl = document.documentElement;
+            const cornerSensor = document.getElementById("corner-sensor");
+            const orbAnchor = document.getElementById("orb-anchor");
+            const orbDock = document.getElementById("orb-dock");
+            const orbBtn = document.getElementById("orb-btn");
+            const orbTooltip = document.getElementById("orb-tooltip");
+            const orbToast = document.getElementById("orb-toast");
+
+            const urlForm = document.getElementById("url-form");
+            const urlInput = document.getElementById("url-input");
+            const urlClose = document.getElementById("url-close");
+
+            const viewerOverlay = document.getElementById("viewer-overlay");
+            const viewerDot = document.getElementById("viewer-dot");
+            const viewerUrlBtn = document.getElementById("viewer-url-btn");
+            const viewerUrlText = document.getElementById("viewer-url-text");
+            const viewerReload = document.getElementById("viewer-reload");
+            const viewerPerms = document.getElementById("viewer-perms");
+            const viewerExternal = document.getElementById("viewer-external");
+            const viewerExpand = document.getElementById("viewer-expand");
+            const iconExpand = document.getElementById("icon-expand");
+            const iconCollapse = document.getElementById("icon-collapse");
+            const viewerClose = document.getElementById("viewer-close");
+            const viewerProgress = document.getElementById("viewer-progress");
+            let viewerFrame = document.getElementById("viewer-frame");
+
+            const permPanel = document.getElementById("perm-panel");
+            const permClose = document.getElementById("perm-close");
+            const permBody = document.getElementById("perm-body");
+            const permReset = document.getElementById("perm-reset");
+            const permApply = document.getElementById("perm-apply");
+            const permApplyReload = document.getElementById("perm-apply-reload");
+            const unsavedDot = document.getElementById("unsaved-dot");
+            const targetSegmented = document.getElementById("target-segmented");
+            const tabMain = document.getElementById("tab-main");
+            const tabOverlay = document.getElementById("tab-overlay");
+            const overlayLivePip = document.getElementById("overlay-live-pip");
+            const subtabButtons = Array.from(document.querySelectorAll(".subtab-btn"));
+            const btnAllowAll = document.getElementById("btn-allow-all");
+            const btnClearAll = document.getElementById("btn-clear-all");
+
+            function getMainFrame() {
+                return document.getElementById("frame");
+            }
+
+            /* ── Main Frame Bootstrap ────────────────────────────── */
+            (function loadMainFrame() {
+                const frame = getMainFrame();
+                if (!frame) return;
+                applyPermissionsToElement(frame, savedPermissions.main);
+
+                if (window.FencedFrameConfig) {
+                    try {
+                        frame.config = new FencedFrameConfig(MAIN_URL);
+                        return;
+                    } catch {
+                        // Fall back to a standard iframe when FencedFrameConfig cannot load the URL.
+                    }
+                }
+
+                const fallback = document.createElement("iframe");
+                fallback.id = "frame";
+                fallback.title = document.title || DEFAULT_TITLE;
+                applyPermissionsToElement(fallback, savedPermissions.main);
+                fallback.src = MAIN_URL;
+                frame.replaceWith(fallback);
+            })();
+
+            /* ── Toast & Tooltip Helpers ─────────────────────────── */
+            let toastTimer = null;
+            let tooltipTimer = null;
+
+            function showToast(message, variant = "default", duration = 2400) {
+                if (toastTimer) clearTimeout(toastTimer);
+                hideTooltip();
+                orbToast.textContent = message;
+                orbToast.classList.remove("is-error", "is-success");
+                orbToast.classList.toggle("is-beside-orb", isPermOpen && !isExpanded);
+                if (variant === "error") orbToast.classList.add("is-error");
+                if (variant === "success") orbToast.classList.add("is-success");
+                orbToast.classList.add("is-visible");
+                toastTimer = setTimeout(() => {
+                    orbToast.classList.remove("is-visible");
+                    toastTimer = null;
+                }, duration);
+            }
+
+            function scheduleTooltip() {
+                if (tooltipTimer) clearTimeout(tooltipTimer);
+                if (isExpanded || isPermOpen || isHolding || isBlackout) return;
+                if (orbToast.classList.contains("is-visible")) return;
+                tooltipTimer = setTimeout(() => {
+                    if (!isExpanded && !isPermOpen && !isHolding && !isBlackout && isOverOrb) {
+                        orbTooltip.classList.add("is-visible");
+                    }
+                }, 520);
+            }
+
+            function hideTooltip() {
+                if (tooltipTimer) {
+                    clearTimeout(tooltipTimer);
+                    tooltipTimer = null;
+                }
+                orbTooltip.classList.remove("is-visible");
+            }
+
+            /* ── Smooth Blackout Curtain ─────────────────────────── */
+            let isBlackout = false;
+            let suppressRevealUntilLeave = false;
+
+            function getOrbCenter() {
+                const offset = 18;
+                const size = 46;
+                return {
+                    x: offset + size / 2,
+                    y: window.innerHeight - (offset + size / 2)
+                };
+            }
+
+            function updateIrisGeometry() {
+                const center = getOrbCenter();
+                const farthest = Math.hypot(
+                    Math.max(center.x, window.innerWidth - center.x),
+                    Math.max(center.y, window.innerHeight - center.y)
+                );
+                // The 512px iris has a solid black core spanning 66% of its radius (168.96px).
+                const scale = Math.max(1, (farthest * 1.12) / 168.96);
+                rootEl.style.setProperty("--orb-x", `${center.x}px`);
+                rootEl.style.setProperty("--orb-y", `${center.y}px`);
+                rootEl.style.setProperty("--iris-scale", scale.toFixed(3));
+            }
+
+            updateIrisGeometry();
+            window.addEventListener("resize", updateIrisGeometry, { passive: true });
+
+            function setBlackout(nextState) {
+                if (isBlackout === nextState) return;
+                updateIrisGeometry();
+                isBlackout = nextState;
+
+                if (isBlackout) {
+                    closePermPanel();
+                    collapseUrlBar();
+                    hideTooltip();
+                    if (toastTimer) {
+                        clearTimeout(toastTimer);
+                        toastTimer = null;
+                    }
+                    orbToast.classList.remove("is-visible");
+                    if (orbDock.contains(document.activeElement)) {
+                        document.activeElement.blur();
+                    }
+                    isFocused = false;
+                    rootEl.classList.add("is-black");
+                    // Gently dissolve the orb after triggering so the viewport becomes pure black.
+                    suppressRevealUntilLeave = true;
+                    touchRevealActive = false;
+                    recomputeTargetProximity();
+                } else {
+                    rootEl.classList.remove("is-black");
+                    suppressRevealUntilLeave = false;
+                    recomputeTargetProximity();
+                }
+            }
+
+            function toggleBlackout() {
+                setBlackout(!isBlackout);
+            }
+
+            /* ── Silky Proximity Reveal (rAF Damped Lerp) ────────── */
+            const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+            let currentProximity = 0;
+            let targetProximity = 0;
+            let pointerProximity = 0;
+            let rafId = null;
+            let lastFrameTime = 0;
+
+            let isOverSensor = false;
+            let isOverOrb = false;
+            let isOverPanel = false;
+            let isFocused = false;
+            let isExpanded = false;
+            let isPermOpen = false;
+            let isHolding = false;
+            let touchRevealActive = false;
+            let touchRevealTimer = null;
+
+            function smoothstep(t) {
+                const c = Math.max(0, Math.min(1, t));
+                return c * c * (3 - 2 * c);
+            }
+
+            function updatePointerProximity(clientX, clientY) {
+                const center = getOrbCenter();
+                const dist = Math.hypot(clientX - center.x, clientY - center.y);
+
+                if (suppressRevealUntilLeave && dist > 158) {
+                    suppressRevealUntilLeave = false;
+                }
+
+                const innerRadius = 38;
+                const outerRadius = isBlackout ? 185 : 148;
+                const raw = 1 - (dist - innerRadius) / (outerRadius - innerRadius);
+                pointerProximity = smoothstep(raw);
+                recomputeTargetProximity();
+            }
+
+            function recomputeTargetProximity() {
+                let next = 0;
+                if (isExpanded || isPermOpen || isFocused) {
+                    next = 1;
+                } else if (suppressRevealUntilLeave) {
+                    next = 0;
+                } else if (isOverOrb || isOverPanel || touchRevealActive) {
+                    next = 1;
+                } else if (isOverSensor || pointerProximity > 0) {
+                    next = pointerProximity;
+                } else {
+                    next = 0;
+                }
+
+                targetProximity = next;
+                if (targetProximity > 0.02) {
+                    orbAnchor.style.pointerEvents = "auto";
+                }
+                startProximityLoop();
+            }
+
+            function applyProximityVisual(v) {
+                const clamped = Math.max(0, Math.min(1, v));
+                const scale = 0.72 + clamped * 0.28;
+                const translateY = (1 - clamped) * 10;
+                orbAnchor.style.opacity = clamped.toFixed(4);
+                orbAnchor.style.transform = `translate3d(0, ${translateY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+
+                if (clamped < 0.99 && !isExpanded && !isPermOpen && !prefersReducedMotion.matches) {
+                    const blur = (1 - clamped) * 3.5;
+                    orbAnchor.style.filter = `blur(${blur.toFixed(2)}px)`;
+                } else {
+                    orbAnchor.style.filter = "none";
+                }
+
+                if (clamped <= 0.03 && targetProximity === 0) {
+                    orbAnchor.style.pointerEvents = "none";
+                }
+            }
+
+            function stepProximity(now) {
+                const dt = lastFrameTime ? Math.min(0.05, (now - lastFrameTime) / 1000) : 0.016;
+                lastFrameTime = now;
+
+                if (prefersReducedMotion.matches) {
+                    currentProximity = targetProximity;
+                } else {
+                    // Slightly snappier fade-in than fade-out for a luxurious, fluid feel.
+                    const speed = targetProximity > currentProximity ? 10.5 : 7.2;
+                    const alpha = 1 - Math.exp(-dt * speed);
+                    currentProximity += (targetProximity - currentProximity) * alpha;
+                }
+
+                if (Math.abs(targetProximity - currentProximity) < 0.0015) {
+                    currentProximity = targetProximity;
+                    applyProximityVisual(currentProximity);
+                    rafId = null;
+                    lastFrameTime = 0;
+                    return;
+                }
+
+                applyProximityVisual(currentProximity);
+                rafId = requestAnimationFrame(stepProximity);
+            }
+
+            function startProximityLoop() {
+                if (rafId === null) {
+                    lastFrameTime = 0;
+                    rafId = requestAnimationFrame(stepProximity);
+                }
+            }
+
+            function triggerTouchReveal() {
+                suppressRevealUntilLeave = false;
+                touchRevealActive = true;
+                if (touchRevealTimer) clearTimeout(touchRevealTimer);
+                touchRevealTimer = setTimeout(() => {
+                    touchRevealActive = false;
+                    recomputeTargetProximity();
+                }, 4800);
+                recomputeTargetProximity();
+            }
+
+            // Sensor events (detects cursor approaching over cross-origin iframes)
+            cornerSensor.addEventListener("pointerenter", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverSensor = true;
+                updatePointerProximity(event.clientX, event.clientY);
+            });
+
+            cornerSensor.addEventListener("pointermove", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverSensor = true;
+                updatePointerProximity(event.clientX, event.clientY);
+            });
+
+            cornerSensor.addEventListener("pointerleave", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverSensor = false;
+                const related = event.relatedTarget;
+                const movingIntoOrb = related instanceof Node && orbAnchor.contains(related);
+                if (!movingIntoOrb && !isOverOrb && !isOverPanel) {
+                    pointerProximity = 0;
+                    const center = getOrbCenter();
+                    const dist = Math.hypot(event.clientX - center.x, event.clientY - center.y);
+                    if (dist > 140 || !related) {
+                        suppressRevealUntilLeave = false;
+                    }
+                }
+                recomputeTargetProximity();
+            });
+
+            cornerSensor.addEventListener("pointerdown", (event) => {
+                if (event.pointerType === "touch") {
+                    triggerTouchReveal();
+                    return;
+                }
+                // Allow waking the orb directly if the user clicks near it after blackout without moving away.
+                if (suppressRevealUntilLeave) {
+                    const center = getOrbCenter();
+                    if (Math.hypot(event.clientX - center.x, event.clientY - center.y) <= 58) {
+                        suppressRevealUntilLeave = false;
+                        updatePointerProximity(event.clientX, event.clientY);
+                    }
                 }
             });
 
-            frame.replaceWith(fallback);
-        })();
+            // Global pointermove (active when over blackout curtain, viewer chrome, or empty backdrop)
+            window.addEventListener("pointermove", (event) => {
+                if (event.pointerType === "touch") return;
+                updatePointerProximity(event.clientX, event.clientY);
+            }, { passive: true });
 
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js')
-                .then(() => console.log('Service Worker 登録成功'))
-                .catch(err => console.error('Service Worker 登録失敗', err));
-        }
+            document.addEventListener("mouseleave", () => {
+                isOverSensor = false;
+                isOverOrb = false;
+                pointerProximity = 0;
+                suppressRevealUntilLeave = false;
+                hideTooltip();
+                recomputeTargetProximity();
+            });
+
+            orbDock.addEventListener("pointerenter", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverOrb = true;
+                recomputeTargetProximity();
+                scheduleTooltip();
+            });
+
+            orbDock.addEventListener("pointerleave", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverOrb = false;
+                hideTooltip();
+                const related = event.relatedTarget;
+                const movingIntoSensor = related === cornerSensor;
+                if (!movingIntoSensor && !isOverSensor && !isOverPanel) {
+                    const center = getOrbCenter();
+                    const dist = Math.hypot(event.clientX - center.x, event.clientY - center.y);
+                    if (dist > 158 || !related) {
+                        pointerProximity = 0;
+                        suppressRevealUntilLeave = false;
+                    }
+                }
+                recomputeTargetProximity();
+            });
+
+            permPanel.addEventListener("pointerenter", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverPanel = true;
+                recomputeTargetProximity();
+            });
+
+            permPanel.addEventListener("pointerleave", (event) => {
+                if (event.pointerType === "touch") return;
+                isOverPanel = false;
+                recomputeTargetProximity();
+            });
+
+            orbDock.addEventListener("focusin", (event) => {
+                const target = event.target;
+                let keyboardVisible = false;
+                try {
+                    keyboardVisible = Boolean(target && target.matches && target.matches(":focus-visible"));
+                } catch {
+                    keyboardVisible = false;
+                }
+                if (target === urlInput || keyboardVisible) {
+                    isFocused = true;
+                    recomputeTargetProximity();
+                }
+            });
+
+            orbDock.addEventListener("focusout", () => {
+                setTimeout(() => {
+                    if (!orbDock.contains(document.activeElement)) {
+                        isFocused = false;
+                        recomputeTargetProximity();
+                    }
+                }, 0);
+            });
+
+            /* ── Orb Gesture Disambiguation (Click / Hold / Dbl) ─── */
+            const LONG_PRESS_MS = 460;
+            const DOUBLE_CLICK_MS = 260;
+
+            let holdTimer = null;
+            let singleClickTimer = null;
+            let clickCount = 0;
+            let longPressTriggered = false;
+            let pointerDownPos = null;
+            let activePointerId = null;
+
+            function cancelHold() {
+                if (holdTimer) {
+                    clearTimeout(holdTimer);
+                    holdTimer = null;
+                }
+                isHolding = false;
+                orbDock.classList.remove("is-holding");
+            }
+
+            orbBtn.addEventListener("contextmenu", (event) => {
+                event.preventDefault();
+            });
+
+            orbBtn.addEventListener("pointerdown", (event) => {
+                if (event.pointerType === "mouse" && event.button !== 0) return;
+                if (event.pointerType === "touch") triggerTouchReveal();
+
+                activePointerId = event.pointerId;
+                pointerDownPos = { x: event.clientX, y: event.clientY };
+                longPressTriggered = false;
+                hideTooltip();
+
+                try {
+                    orbBtn.setPointerCapture(event.pointerId);
+                } catch {
+                    // Ignore if pointer capture is unavailable.
+                }
+
+                // When already expanded, tapping the orb icon collapses the URL bar directly.
+                if (isExpanded) return;
+
+                isHolding = true;
+                orbDock.classList.add("is-holding");
+                holdTimer = setTimeout(() => {
+                    holdTimer = null;
+                    isHolding = false;
+                    longPressTriggered = true;
+                    orbDock.classList.remove("is-holding");
+                    if (singleClickTimer) {
+                        clearTimeout(singleClickTimer);
+                        singleClickTimer = null;
+                    }
+                    clickCount = 0;
+                    expandUrlBar();
+                }, LONG_PRESS_MS);
+            });
+
+            orbBtn.addEventListener("pointermove", (event) => {
+                if (event.pointerId !== activePointerId || !pointerDownPos) return;
+                const moved = Math.hypot(
+                    event.clientX - pointerDownPos.x,
+                    event.clientY - pointerDownPos.y
+                );
+                if (moved > 14) {
+                    cancelHold();
+                }
+            });
+
+            orbBtn.addEventListener("pointercancel", () => {
+                activePointerId = null;
+                pointerDownPos = null;
+                cancelHold();
+            });
+
+            orbBtn.addEventListener("pointerup", (event) => {
+                if (event.pointerId !== activePointerId) return;
+                const wasDragged = pointerDownPos
+                    ? Math.hypot(event.clientX - pointerDownPos.x, event.clientY - pointerDownPos.y) > 18
+                    : false;
+
+                activePointerId = null;
+                pointerDownPos = null;
+                cancelHold();
+
+                if (longPressTriggered || wasDragged) {
+                    longPressTriggered = false;
+                    return;
+                }
+
+                if (isExpanded) {
+                    collapseUrlBar();
+                    return;
+                }
+
+                clickCount += 1;
+                if (clickCount === 1) {
+                    singleClickTimer = setTimeout(() => {
+                        singleClickTimer = null;
+                        clickCount = 0;
+                        toggleBlackout();
+                    }, DOUBLE_CLICK_MS);
+                } else if (clickCount >= 2) {
+                    if (singleClickTimer) {
+                        clearTimeout(singleClickTimer);
+                        singleClickTimer = null;
+                    }
+                    clickCount = 0;
+                    togglePermPanel();
+                }
+            });
+
+            // Keyboard activation on the orb button (does not interfere with pointer gestures)
+            orbBtn.addEventListener("keydown", (event) => {
+                if (event.repeat) return;
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    if (isExpanded) {
+                        collapseUrlBar();
+                    } else {
+                        toggleBlackout();
+                    }
+                }
+            });
+
+            /* ── Expanding URL Bar ───────────────────────────────── */
+            function expandUrlBar(prefill) {
+                closePermPanel();
+                hideTooltip();
+                isExpanded = true;
+                suppressRevealUntilLeave = false;
+                orbDock.classList.add("is-expanded");
+                orbBtn.setAttribute("aria-expanded", "true");
+                if (typeof prefill === "string") {
+                    urlInput.value = prefill;
+                }
+                recomputeTargetProximity();
+                setTimeout(() => {
+                    if (isExpanded) {
+                        urlInput.focus({ preventScroll: true });
+                        urlInput.select();
+                    }
+                }, 140);
+            }
+
+            function collapseUrlBar() {
+                if (!isExpanded) return;
+                isExpanded = false;
+                orbDock.classList.remove("is-expanded");
+                orbBtn.setAttribute("aria-expanded", "false");
+                if (document.activeElement === urlInput) {
+                    urlInput.blur();
+                }
+                recomputeTargetProximity();
+            }
+
+            function shakeDock() {
+                orbDock.classList.remove("is-shaking");
+                // Trigger reflow so repeated invalid submissions re-play the animation.
+                void orbDock.offsetWidth;
+                orbDock.classList.add("is-shaking");
+            }
+
+            function normalizeUrl(raw) {
+                const trimmed = raw.trim();
+                if (!trimmed) {
+                    return { error: "Please enter a URL." };
+                }
+                if (/^about:blank$/i.test(trimmed)) {
+                    return { url: "about:blank" };
+                }
+                if (/^(javascript|data|vbscript|file|blob):/i.test(trimmed)) {
+                    return { error: "Only http:// and https:// URLs are supported." };
+                }
+
+                let candidate = trimmed;
+                if (!/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(candidate)) {
+                    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/|$)/i.test(candidate);
+                    candidate = (isLocal ? "http://" : "https://") + candidate;
+                }
+
+                try {
+                    const parsed = new URL(candidate);
+                    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+                        return { error: "Only http:// and https:// URLs are supported." };
+                    }
+                    const host = parsed.hostname;
+                    const validHost =
+                        host === "localhost" ||
+                        host.includes(".") ||
+                        /^\[.*\]$/.test(host) ||
+                        /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+                    if (!validHost) {
+                        return { error: "Please enter a valid domain or URL." };
+                    }
+                    return { url: parsed.href };
+                } catch {
+                    return { error: "Please enter a valid URL." };
+                }
+            }
+
+            urlForm.addEventListener("submit", (event) => {
+                event.preventDefault();
+                const result = normalizeUrl(urlInput.value);
+                if (result.error) {
+                    shakeDock();
+                    showToast(result.error, "error", 2600);
+                    urlInput.focus();
+                    return;
+                }
+                openViewer(result.url);
+                collapseUrlBar();
+            });
+
+            urlClose.addEventListener("click", () => {
+                collapseUrlBar();
+            });
+
+            urlInput.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") {
+                    event.stopPropagation();
+                    collapseUrlBar();
+                }
+            });
+
+            /* ── Custom URL Viewer Overlay ───────────────────────── */
+            let activeOverlayUrl = "";
+            let isViewerOpen = false;
+            let isViewerFullscreen = false;
+            let viewerLoadTimer = null;
+            let viewerCleanupTimer = null;
+
+            function setViewerLoading(loading) {
+                viewerDot.classList.toggle("is-loading", loading);
+                viewerProgress.classList.toggle("is-loading", loading);
+                if (viewerLoadTimer) {
+                    clearTimeout(viewerLoadTimer);
+                    viewerLoadTimer = null;
+                }
+                if (loading) {
+                    viewerLoadTimer = setTimeout(() => {
+                        viewerDot.classList.remove("is-loading");
+                        viewerProgress.classList.remove("is-loading");
+                        viewerLoadTimer = null;
+                    }, 10000);
+                }
+            }
+
+            function attachViewerFrameListeners(frameEl) {
+                frameEl.addEventListener("load", () => {
+                    if (frameEl === viewerFrame) {
+                        setViewerLoading(false);
+                    }
+                });
+            }
+
+            attachViewerFrameListeners(viewerFrame);
+
+            function replaceViewerFrame(src) {
+                const next = document.createElement("iframe");
+                next.id = "viewer-frame";
+                next.title = "Embedded website";
+                applyPermissionsToElement(next, savedPermissions.overlay);
+                attachViewerFrameListeners(next);
+                next.src = src;
+                viewerFrame.replaceWith(next);
+                viewerFrame = next;
+            }
+
+            function openViewer(targetUrl) {
+                if (viewerCleanupTimer) {
+                    clearTimeout(viewerCleanupTimer);
+                    viewerCleanupTimer = null;
+                }
+                if (isBlackout) {
+                    setBlackout(false);
+                }
+                activeOverlayUrl = targetUrl;
+                isViewerOpen = true;
+                overlayLivePip.classList.add("is-active");
+
+                viewerUrlText.textContent = targetUrl;
+                viewerExternal.href = targetUrl;
+                urlInput.value = targetUrl;
+
+                setViewerLoading(targetUrl !== "about:blank");
+                replaceViewerFrame(targetUrl);
+
+                viewerOverlay.classList.add("is-open");
+                viewerOverlay.setAttribute("aria-hidden", "false");
+            }
+
+            function closeViewer() {
+                if (!isViewerOpen) return;
+                isViewerOpen = false;
+                activeOverlayUrl = "";
+                overlayLivePip.classList.remove("is-active");
+                setViewerLoading(false);
+                viewerOverlay.classList.remove("is-open");
+                viewerOverlay.setAttribute("aria-hidden", "true");
+
+                viewerCleanupTimer = setTimeout(() => {
+                    if (!isViewerOpen) {
+                        viewerFrame.src = "about:blank";
+                        viewerUrlText.textContent = "about:blank";
+                        viewerExternal.href = "about:blank";
+                    }
+                }, 460);
+            }
+
+            function setViewerFullscreen(next) {
+                isViewerFullscreen = next;
+                viewerOverlay.classList.toggle("is-fullscreen", next);
+                iconExpand.style.display = next ? "none" : "";
+                iconCollapse.style.display = next ? "" : "none";
+                const label = next ? "Exit fullscreen" : "Expand to fullscreen";
+                viewerExpand.title = label;
+                viewerExpand.setAttribute("aria-label", label);
+            }
+
+            viewerUrlBtn.addEventListener("click", () => {
+                expandUrlBar(activeOverlayUrl || "");
+            });
+
+            viewerReload.addEventListener("click", () => {
+                if (!activeOverlayUrl) return;
+                setViewerLoading(true);
+                replaceViewerFrame(activeOverlayUrl);
+            });
+
+            viewerPerms.addEventListener("click", () => {
+                openPermPanel("overlay");
+            });
+
+            viewerExpand.addEventListener("click", () => {
+                setViewerFullscreen(!isViewerFullscreen);
+            });
+
+            viewerClose.addEventListener("click", () => {
+                closeViewer();
+            });
+
+            /* ── Iframe Permissions Panel ────────────────────────── */
+            let activePermTarget = "main";
+            let activeSubtab = "allow";
+
+            function updateUnsavedIndicator() {
+                const dirty = !configsEqual(draftPermissions[activePermTarget], savedPermissions[activePermTarget]);
+                unsavedDot.classList.toggle("is-visible", dirty);
+            }
+
+            function buildSwitchRow({ label, token, desc, checked, disabled = false, isMaster = false, onToggle }) {
+                const row = document.createElement("div");
+                row.className = "perm-row" + (disabled ? " is-disabled" : "") + (isMaster ? " is-master" : "");
+
+                const meta = document.createElement("div");
+                meta.className = "perm-meta";
+
+                const labelLine = document.createElement("div");
+                labelLine.className = "perm-label-line";
+
+                const labelEl = document.createElement("span");
+                labelEl.className = "perm-label";
+                labelEl.textContent = label;
+                labelLine.appendChild(labelEl);
+
+                if (token) {
+                    const tokenEl = document.createElement("span");
+                    tokenEl.className = "perm-token";
+                    tokenEl.textContent = token;
+                    labelLine.appendChild(tokenEl);
+                }
+
+                const descEl = document.createElement("div");
+                descEl.className = "perm-desc";
+                descEl.textContent = desc;
+
+                meta.appendChild(labelLine);
+                meta.appendChild(descEl);
+
+                const toggle = document.createElement("button");
+                toggle.type = "button";
+                toggle.className = "switch";
+                toggle.setAttribute("role", "switch");
+                toggle.setAttribute("aria-checked", String(Boolean(checked)));
+                toggle.setAttribute("aria-label", label);
+                if (disabled) toggle.disabled = true;
+
+                toggle.addEventListener("click", () => {
+                    const next = toggle.getAttribute("aria-checked") !== "true";
+                    toggle.setAttribute("aria-checked", String(next));
+                    onToggle(next);
+                });
+
+                row.appendChild(meta);
+                row.appendChild(toggle);
+                return row;
+            }
+
+            function renderPermBody() {
+                const cfg = draftPermissions[activePermTarget];
+                const prevScroll = permBody.scrollTop;
+                permBody.innerHTML = "";
+                const frag = document.createDocumentFragment();
+
+                if (activeSubtab === "allow") {
+                    for (const item of ALLOW_PERMISSIONS) {
+                        frag.appendChild(buildSwitchRow({
+                            label: item.label,
+                            token: item.key,
+                            desc: item.desc,
+                            checked: cfg.allow[item.key],
+                            onToggle: (val) => {
+                                cfg.allow[item.key] = val;
+                                updateUnsavedIndicator();
+                            }
+                        }));
+                    }
+                } else {
+                    const mainEl = getMainFrame();
+                    if (activePermTarget === "main" && mainEl && mainEl.tagName === "FENCEDFRAME") {
+                        const info = document.createElement("div");
+                        info.className = "perm-notice is-info";
+                        info.textContent = "Sandbox applies only to iframe elements. The main frame is currently running as a fencedframe.";
+                        frag.appendChild(info);
+                    }
+
+                    frag.appendChild(buildSwitchRow({
+                        label: "Enable Sandbox",
+                        token: "sandbox",
+                        desc: "Restrict the frame strictly to the flags enabled below.",
+                        checked: cfg.sandboxEnabled,
+                        isMaster: true,
+                        onToggle: (val) => {
+                            cfg.sandboxEnabled = val;
+                            updateUnsavedIndicator();
+                            renderPermBody();
+                        }
+                    }));
+
+                    if (cfg.sandboxEnabled && cfg.sandbox["allow-scripts"] && cfg.sandbox["allow-same-origin"]) {
+                        const warn = document.createElement("div");
+                        warn.className = "perm-notice";
+                        warn.textContent = "Security note: enabling both allow-scripts and allow-same-origin lets a same-origin page escape its sandbox.";
+                        frag.appendChild(warn);
+                    }
+
+                    for (const item of SANDBOX_FLAGS) {
+                        frag.appendChild(buildSwitchRow({
+                            label: item.label,
+                            token: item.key,
+                            desc: item.desc,
+                            checked: cfg.sandbox[item.key],
+                            disabled: !cfg.sandboxEnabled,
+                            onToggle: (val) => {
+                                cfg.sandbox[item.key] = val;
+                                updateUnsavedIndicator();
+                                if (item.key === "allow-scripts" || item.key === "allow-same-origin") {
+                                    renderPermBody();
+                                }
+                            }
+                        }));
+                    }
+                }
+
+                permBody.appendChild(frag);
+                permBody.scrollTop = prevScroll;
+                updateUnsavedIndicator();
+            }
+
+            function setPermTarget(target) {
+                activePermTarget = target === "overlay" ? "overlay" : "main";
+                const isOverlay = activePermTarget === "overlay";
+                targetSegmented.dataset.index = isOverlay ? "1" : "0";
+                tabMain.setAttribute("aria-selected", String(!isOverlay));
+                tabOverlay.setAttribute("aria-selected", String(isOverlay));
+                permBody.scrollTop = 0;
+                renderPermBody();
+            }
+
+            function setPermSubtab(subtab) {
+                activeSubtab = subtab === "sandbox" ? "sandbox" : "allow";
+                for (const btn of subtabButtons) {
+                    const active = btn.dataset.subtab === activeSubtab;
+                    btn.classList.toggle("is-active", active);
+                    btn.setAttribute("aria-selected", String(active));
+                }
+                permBody.scrollTop = 0;
+                renderPermBody();
+            }
+
+            function openPermPanel(preferredTarget) {
+                collapseUrlBar();
+                hideTooltip();
+                const target = preferredTarget || (isViewerOpen ? "overlay" : "main");
+                draftPermissions.main = cloneConfig(savedPermissions.main);
+                draftPermissions.overlay = cloneConfig(savedPermissions.overlay);
+                setPermTarget(target);
+                isPermOpen = true;
+                suppressRevealUntilLeave = false;
+                permPanel.classList.add("is-open");
+                permPanel.setAttribute("aria-hidden", "false");
+                recomputeTargetProximity();
+            }
+
+            function closePermPanel() {
+                if (!isPermOpen) return;
+                isPermOpen = false;
+                isOverPanel = false;
+                permPanel.classList.remove("is-open");
+                permPanel.setAttribute("aria-hidden", "true");
+                recomputeTargetProximity();
+            }
+
+            function togglePermPanel() {
+                if (isPermOpen) {
+                    closePermPanel();
+                } else {
+                    openPermPanel();
+                }
+            }
+
+            function commitPermissions(shouldReload) {
+                const target = activePermTarget;
+                savedPermissions[target] = cloneConfig(draftPermissions[target]);
+                saveStoredPermissions(savedPermissions);
+                updateUnsavedIndicator();
+
+                if (target === "main") {
+                    const frame = getMainFrame();
+                    if (!frame) return;
+                    applyPermissionsToElement(frame, savedPermissions.main);
+
+                    if (shouldReload) {
+                        if (frame.tagName === "IFRAME") {
+                            const next = document.createElement("iframe");
+                            next.id = "frame";
+                            next.title = document.title || DEFAULT_TITLE;
+                            applyPermissionsToElement(next, savedPermissions.main);
+                            next.src = frame.src || MAIN_URL;
+                            frame.replaceWith(next);
+                        } else if (window.FencedFrameConfig) {
+                            try {
+                                frame.config = new FencedFrameConfig(MAIN_URL);
+                            } catch {
+                                // Ignore reload failure on fencedframe.
+                            }
+                        }
+                        showToast("Main frame permissions applied & reloaded.", "success");
+                    } else {
+                        showToast("Main frame permissions applied.", "success");
+                    }
+                } else {
+                    applyPermissionsToElement(viewerFrame, savedPermissions.overlay);
+                    if (shouldReload && isViewerOpen && activeOverlayUrl) {
+                        setViewerLoading(true);
+                        replaceViewerFrame(activeOverlayUrl);
+                        showToast("Overlay permissions applied & reloaded.", "success");
+                    } else if (!isViewerOpen) {
+                        showToast("Saved for the next overlay session.", "success");
+                    } else {
+                        showToast("Overlay permissions applied.", "success");
+                    }
+                }
+            }
+
+            tabMain.addEventListener("click", () => setPermTarget("main"));
+            tabOverlay.addEventListener("click", () => setPermTarget("overlay"));
+
+            for (const btn of subtabButtons) {
+                btn.addEventListener("click", () => setPermSubtab(btn.dataset.subtab));
+            }
+
+            btnAllowAll.addEventListener("click", () => {
+                const cfg = draftPermissions[activePermTarget];
+                if (activeSubtab === "allow") {
+                    for (const item of ALLOW_PERMISSIONS) cfg.allow[item.key] = true;
+                } else {
+                    cfg.sandboxEnabled = true;
+                    for (const item of SANDBOX_FLAGS) cfg.sandbox[item.key] = true;
+                }
+                renderPermBody();
+            });
+
+            btnClearAll.addEventListener("click", () => {
+                const cfg = draftPermissions[activePermTarget];
+                if (activeSubtab === "allow") {
+                    for (const item of ALLOW_PERMISSIONS) cfg.allow[item.key] = false;
+                } else {
+                    for (const item of SANDBOX_FLAGS) cfg.sandbox[item.key] = false;
+                }
+                renderPermBody();
+            });
+
+            permReset.addEventListener("click", () => {
+                draftPermissions[activePermTarget] = createDefaultConfig(activePermTarget);
+                renderPermBody();
+                showToast("Defaults restored. Click Apply to save.");
+            });
+
+            permApply.addEventListener("click", () => commitPermissions(false));
+            permApplyReload.addEventListener("click", () => commitPermissions(true));
+            permClose.addEventListener("click", () => closePermPanel());
+
+            // Close expanded URL bar or permissions panel on outside pointerdown
+            document.addEventListener("pointerdown", (event) => {
+                const target = event.target;
+                if (isExpanded && !orbDock.contains(target) && target !== viewerUrlBtn && !viewerUrlBtn.contains(target)) {
+                    collapseUrlBar();
+                }
+                if (isPermOpen && !permPanel.contains(target) && !orbDock.contains(target) && target !== viewerPerms && !viewerPerms.contains(target)) {
+                    closePermPanel();
+                }
+            });
+
+            // Close popovers when the user clicks inside a cross-origin iframe (which triggers window blur)
+            window.addEventListener("blur", () => {
+                setTimeout(() => {
+                    const active = document.activeElement;
+                    if (active && (active.tagName === "IFRAME" || active.tagName === "FENCEDFRAME")) {
+                        if (isExpanded) collapseUrlBar();
+                        if (isPermOpen) closePermPanel();
+                    }
+                }, 0);
+            });
+
+            // Allow Escape strictly to dismiss open popovers (never triggers blackout)
+            window.addEventListener("keydown", (event) => {
+                if (event.key !== "Escape") return;
+                if (isPermOpen) {
+                    closePermPanel();
+                } else if (isExpanded) {
+                    collapseUrlBar();
+                }
+            });
+
+            /* ── Trusted postMessage Title Updater ───────────────── */
+            const IGNORED_STRING_PREFIXES = ["setImmediate$", "webpack", "react-devtools", "__"];
+            const TITLE_MESSAGE_TYPES = new Set([
+                "title",
+                "settitle",
+                "changetitle",
+                "updatetitle",
+                "pagetitle",
+                "documenttitle",
+                "titlescreen"
+            ]);
+            const RESET_MESSAGE_TYPES = new Set(["resettitle", "cleartitle"]);
+
+            function extractTitleCommand(data, depth = 0) {
+                if (typeof data === "string") {
+                    const trimmed = data.trim();
+                    if (!trimmed) return null;
+                    if (depth === 0 && trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                        try {
+                            return extractTitleCommand(JSON.parse(trimmed), 1);
+                        } catch {
+                            // Not JSON; treat as a plain title string below.
+                        }
+                    }
+                    if (IGNORED_STRING_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) {
+                        return null;
+                    }
+                    return { action: "set", title: trimmed };
+                }
+
+                if (data && typeof data === "object") {
+                    const rawKind = data.type ?? data.action ?? data.event ?? "";
+                    const kind = String(rawKind).toLowerCase().replace(/[\s_-]/g, "");
+
+                    if (RESET_MESSAGE_TYPES.has(kind)) {
+                        return { action: "reset" };
+                    }
+
+                    if (kind === "") {
+                        if (typeof data.title === "string") {
+                            const trimmed = data.title.trim();
+                            return trimmed ? { action: "set", title: trimmed } : { action: "reset" };
+                        }
+                    } else if (TITLE_MESSAGE_TYPES.has(kind)) {
+                        const candidate =
+                            typeof data.title === "string" ? data.title :
+                            typeof data.value === "string" ? data.value :
+                            typeof data.text === "string" ? data.text :
+                            typeof data.payload === "string" ? data.payload :
+                            (data.payload && typeof data.payload.title === "string") ? data.payload.title :
+                            null;
+
+                        if (candidate !== null) {
+                            const trimmed = candidate.trim();
+                            return trimmed ? { action: "set", title: trimmed } : { action: "reset" };
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            function applyDocumentTitle(rawTitle) {
+                const cleaned = String(rawTitle)
+                    .replace(/[\u0000-\u001F\u007F]/g, "")
+                    .replace(/\s+/g, " ")
+                    .trim()
+                    .slice(0, 120);
+
+                const nextTitle = cleaned || DEFAULT_TITLE;
+                document.title = nextTitle;
+                const mainFrame = getMainFrame();
+                if (mainFrame) {
+                    mainFrame.title = nextTitle;
+                }
+            }
+
+            window.addEventListener("message", (event) => {
+                if (event.origin !== TRUSTED_TITLE_ORIGIN) return;
+                const cmd = extractTitleCommand(event.data);
+                if (!cmd) return;
+
+                if (cmd.action === "reset") {
+                    applyDocumentTitle(DEFAULT_TITLE);
+                } else if (cmd.action === "set") {
+                    applyDocumentTitle(cmd.title);
+                }
+            });
+
+            /* ── Service Worker Registration ─────────────────────── */
+            if ("serviceWorker" in navigator) {
+                navigator.serviceWorker.register("sw.js")
+                    .then(() => console.log("Service Worker registered successfully"))
+                    .catch((err) => console.error("Service Worker registration failed", err));
+            }
+        })();
     </script>
 </body>
 </html>
